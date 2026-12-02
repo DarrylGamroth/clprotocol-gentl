@@ -16,15 +16,26 @@ namespace {
 using namespace std::chrono;
 
 struct LibraryCloser {
+    /// @brief Release a dynamic-loader handle.
+    /// @param[in] library Open handle returned by dlopen().
     void operator()(void *library) const noexcept { dlclose(library); }
 };
 
 class Library {
 public:
+    /// @brief Open a shared library with local symbol visibility.
+    /// @param[in] path Path or loader name of the library.
+    /// @throws std::runtime_error If the loader cannot open the library.
     explicit Library(const char *path) : library_(dlopen(path, RTLD_NOW | RTLD_LOCAL)) {
         if (!library_) throw std::runtime_error(dlerror());
     }
 
+    /// @brief Resolve a symbol in this library.
+    /// @tparam T Function pointer type expected by the caller.
+    /// @param[in] name Exported symbol name.
+    /// @param[in] required Whether a missing symbol is an error.
+    /// @return Function pointer, or nullptr for a missing optional symbol.
+    /// @throws std::runtime_error If a required symbol is unavailable.
     template<class T> T symbol(const char *name, bool required = true) const {
         dlerror();
         auto function = reinterpret_cast<T>(dlsym(library_.get(), name));
@@ -52,6 +63,8 @@ std::string checked_string(const char *data, std::size_t size)
 
 class SerialLibrary {
 public:
+    /// @brief Load the Camera Link serial interface and resolve its functions.
+    /// @param[in] path Serial module path or loader name.
     explicit SerialLibrary(const char *path) : library_(path) {
         if (!count_ports) count_ports = library_.symbol<CountPorts>("clGetNumSerialPorts");
     }
@@ -75,6 +88,10 @@ public:
 
 class CameraConnection::SerialPort final : public ISerial {
 public:
+    /// @brief Open and flush a serial channel.
+    /// @param[in,out] library Serial library that must outlive the port.
+    /// @param[in] channel Zero-based Camera Link serial channel.
+    /// @throws ProtocolError On a serial initialization or flush error.
     SerialPort(SerialLibrary &library, CLUINT32 channel) : library_(library) {
         check_serial(library_.clSerialInit(channel, &ref_), "clSerialInit");
         if (!ref_) throw std::runtime_error("clSerialInit returned an empty reference");
@@ -84,6 +101,7 @@ public:
             check_serial(result, "clFlushPort");
         }
     }
+    /// @brief Release the serial channel's native reference.
     ~SerialPort() {
         try {
             library_.clSerialClose(ref_);
@@ -91,6 +109,11 @@ public:
         }
     }
 
+    /// @brief Read up to the requested number of available serial bytes.
+    /// @param[out] data Destination with room for the requested bytes.
+    /// @param[in,out] size Maximum byte count on input, bytes received on success.
+    /// @param[in] timeout Milliseconds to wait for serial input.
+    /// @return CL_ERR_NO_ERR, CL_ERR_TIMEOUT, or the serial error status.
     CLINT32 CLPROTOCOL clSerialRead(CLINT8 *data, CLUINT32 *size, CLUINT32 timeout) override {
         if (!data || !size) return CL_ERR_INVALID_PTR;
         const auto requested = *size;
@@ -117,6 +140,11 @@ public:
         }
     }
 
+    /// @brief Send raw bytes on the serial channel.
+    /// @param[in] data Bytes to write.
+    /// @param[in,out] size Requested byte count on input, bytes written on output.
+    /// @param[in] timeout Serial write timeout in milliseconds.
+    /// @return The serial status, or CL_ERR_INVALID_REFERENCE for an invalid count.
     CLINT32 CLPROTOCOL clSerialWrite(CLINT8 *data, CLUINT32 *size, CLUINT32 timeout) override {
         if (!data || !size) return CL_ERR_INVALID_PTR;
         const auto requested = *size;
@@ -125,11 +153,17 @@ public:
         return status;
     }
 
+    /// @brief Read the serial channel's supported baud rates.
+    /// @param[out] rates CL_BAUDRATE bit mask.
+    /// @return The serial status, or CL_ERR_INVALID_PTR for nullptr.
     CLINT32 CLPROTOCOL clGetSupportedBaudRates(CLUINT32 *rates) override {
         if (!rates) return CL_ERR_INVALID_PTR;
         return library_.clGetSupportedBaudRates(ref_, rates);
     }
 
+    /// @brief Set the serial channel's baud rate.
+    /// @param[in] rate A CL_BAUDRATE selector.
+    /// @return Result from the serial library.
     CLINT32 CLPROTOCOL clSetBaudRate(CLUINT32 rate) override {
         return library_.clSetBaudRate(ref_, rate);
     }
@@ -141,6 +175,8 @@ private:
 
 class ProtocolLibrary {
 public:
+    /// @brief Initialize the CLProtocol provider and check its ABI.
+    /// @param[in] library Loaded provider library whose ownership is transferred.
     explicit ProtocolLibrary(Library library) : library_(std::move(library)) {
         const auto status = clpInitLib(nullptr, CLP_LOG_WARN);
         check(status, 0, "clpInitLib");
@@ -153,8 +189,11 @@ public:
             throw;
         }
     }
+    /// @brief Close the provider before unloading its library.
     ~ProtocolLibrary() { close(); }
 
+    /// @brief Disconnect a camera from this provider.
+    /// @param[in] cookie Connection cookie issued by the provider.
     void disconnect(CLUINT32 cookie) noexcept {
         try {
             clpDisconnect(cookie);
@@ -162,6 +201,8 @@ public:
         }
     }
 
+    /// @brief Read the provider's short DeviceID templates.
+    /// @return Advertised templates in provider order.
     std::vector<std::string> templates() {
         CLUINT32 size = 0;
         auto status = clpGetShortDeviceIDTemplates(nullptr, &size);
@@ -177,6 +218,9 @@ public:
         return result;
     }
 
+    /// @brief Check whether the advertised templates match the selected ID.
+    /// @param[in] selected Short DeviceID template used to select the provider.
+    /// @return True when a template matches at a component boundary.
     bool advertises(const std::string &selected) {
         const auto advertised = templates();
         return std::any_of(advertised.begin(), advertised.end(), [&](const auto &entry) {
@@ -184,6 +228,11 @@ public:
         });
     }
 
+    /// @brief Turn a failed provider status into a diagnostic exception.
+    /// @param[in] status Native CLProtocol status.
+    /// @param[in] cookie Connection cookie for the error lookup.
+    /// @param[in] operation Name of the provider call.
+    /// @throws ProtocolError If status indicates failure.
     void check(CLINT32 status, CLUINT32 cookie, const char *operation) {
         if (status == CL_ERR_NO_ERR) return;
         std::array<CLINT8, 512> buffer{};

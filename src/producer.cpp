@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+/// @file
+
 #include "xml.hpp"
 
 #include <GenTL.h>
@@ -332,6 +334,8 @@ void write_port(Device &camera, uint64_t address, const void *buffer, size_t *si
 }
 } // namespace
 
+/// @brief Report unsupported streaming or event capabilities.
+/// @return GC_ERR_NOT_IMPLEMENTED when initialized, otherwise GC_ERR_NOT_INITIALIZED.
 GC_ERROR unsupported_control_operation() noexcept
 {
     return call([] {
@@ -340,6 +344,8 @@ GC_ERROR unsupported_control_operation() noexcept
     });
 }
 
+/// @brief Load the serial and protocol libraries selected by the process environment.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API GCInitLib()
 {
     return call([&] {
@@ -350,6 +356,8 @@ GC_API GCInitLib()
     });
 }
 
+/// @brief Close all producer handles and release the loaded libraries.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API GCCloseLib()
 {
     return call([&] {
@@ -360,6 +368,11 @@ GC_API GCCloseLib()
     });
 }
 
+/// @brief Retrieve the latest GenTL error for the calling thread.
+/// @param[out] code Error status, or nullptr.
+/// @param[out] output Result storage, or nullptr to query the required size.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API GCGetLastError(GC_ERROR *code, char *output, size_t *size)
 {
     if (!size && (output || !code)) return GC_ERR_INVALID_PARAMETER;
@@ -375,11 +388,20 @@ GC_API GCGetLastError(GC_ERROR *code, char *output, size_t *size)
     }
 }
 
+/// @brief Query producer metadata without opening a transport-layer handle.
+/// @param[in] command Metadata selector.
+/// @param[out] type GenTL data type of the returned value, if requested.
+/// @param[out] output Result storage, or nullptr to query the required size.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API GCGetInfo(TL_INFO_CMD command, INFO_DATATYPE *type, void *output, size_t *size)
 {
     return call([&] { system_info(command, {type, output, size}); });
 }
 
+/// @brief Open the producer's transport layer.
+/// @param[out] handle Transport-layer handle.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API TLOpen(TL_HANDLE *handle)
 {
     return call([&] {
@@ -392,6 +414,9 @@ GC_API TLOpen(TL_HANDLE *handle)
     });
 }
 
+/// @brief Close the transport layer and its open interface and devices.
+/// @param[in] handle Transport-layer handle.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API TLClose(TL_HANDLE handle)
 {
     return call([&] {
@@ -401,16 +426,31 @@ GC_API TLClose(TL_HANDLE handle)
     });
 }
 
+/// @brief Query transport-layer identity or metadata.
+/// @param[in] handle Transport-layer handle.
+/// @param[in] command Metadata selector.
+/// @param[out] type GenTL data type of the returned value, if requested.
+/// @param[out] output Result storage, or nullptr to query the required size.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API TLGetInfo(TL_HANDLE handle, TL_INFO_CMD command, INFO_DATATYPE *type, void *output, size_t *size)
 {
     return call([&] { check_system(handle); system_info(command, {type, output, size}); });
 }
 
+/// @brief Confirm the transport layer's fixed interface list.
+/// @param[in] handle Transport-layer handle.
+/// @param[out] changed Whether the list changed, if requested.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API TLUpdateInterfaceList(TL_HANDLE handle, bool8_t *changed, uint64_t)
 {
     return call([&] { check_system(handle); if (changed) *changed = false; });
 }
 
+/// @brief Count the transport layer's single Camera Link interface.
+/// @param[in] handle Transport-layer handle.
+/// @param[out] count Number of entries.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API TLGetNumInterfaces(TL_HANDLE handle, uint32_t *count)
 {
     return call([&] {
@@ -420,6 +460,12 @@ GC_API TLGetNumInterfaces(TL_HANDLE handle, uint32_t *count)
     });
 }
 
+/// @brief Read the Camera Link interface ID at index zero.
+/// @param[in] handle Transport-layer handle.
+/// @param[in] index Zero-based position in the list.
+/// @param[out] id ID string storage, or nullptr for its size.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API TLGetInterfaceID(TL_HANDLE handle, uint32_t index, char *id, size_t *size)
 {
     return call([&] {
@@ -429,6 +475,14 @@ GC_API TLGetInterfaceID(TL_HANDLE handle, uint32_t index, char *id, size_t *size
     });
 }
 
+/// @brief Read metadata for a Camera Link interface ID.
+/// @param[in] handle Transport-layer handle.
+/// @param[in] id Interface or device ID.
+/// @param[in] command Metadata selector.
+/// @param[out] type GenTL data type of the returned value, if requested.
+/// @param[out] output Result storage, or nullptr to query the required size.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API TLGetInterfaceInfo(TL_HANDLE handle, const char *id, INTERFACE_INFO_CMD command,
                          INFO_DATATYPE *type, void *output, size_t *size)
 {
@@ -439,6 +493,11 @@ GC_API TLGetInterfaceInfo(TL_HANDLE handle, const char *id, INTERFACE_INFO_CMD c
     });
 }
 
+/// @brief Open the Camera Link interface.
+/// @param[in] handle Transport-layer handle.
+/// @param[in] id Interface or device ID.
+/// @param[out] interface Camera Link interface handle.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API TLOpenInterface(TL_HANDLE handle, const char *id, IF_HANDLE *interface)
 {
     return call([&] {
@@ -452,6 +511,9 @@ GC_API TLOpenInterface(TL_HANDLE handle, const char *id, IF_HANDLE *interface)
     });
 }
 
+/// @brief Close the interface and all cameras open through it.
+/// @param[in] handle Interface handle.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API IFClose(IF_HANDLE handle)
 {
     return call([&] {
@@ -460,6 +522,10 @@ GC_API IFClose(IF_HANDLE handle)
     });
 }
 
+/// @brief Get the transport-layer handle that owns the interface.
+/// @param[in] handle Interface handle.
+/// @param[out] system Parent transport-layer handle.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API IFGetParentTL(IF_HANDLE handle, TL_HANDLE *system)
 {
     return call([&] {
@@ -469,17 +535,33 @@ GC_API IFGetParentTL(IF_HANDLE handle, TL_HANDLE *system)
     });
 }
 
+/// @brief Read camera interface metadata.
+/// @param[in] handle Interface handle.
+/// @param[in] command Metadata selector.
+/// @param[out] type GenTL data type of the returned value, if requested.
+/// @param[out] output Result storage, or nullptr to query the required size.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API IFGetInfo(IF_HANDLE handle, INTERFACE_INFO_CMD command, INFO_DATATYPE *type,
                  void *output, size_t *size)
 {
     return call([&] { check_interface(handle); interface_info(command, {type, output, size}); });
 }
 
+/// @brief Probe configured serial ports and refresh the discovery list.
+/// @param[in] handle Interface handle.
+/// @param[out] changed Whether the list changed, if requested.
+/// @param[in] timeout Camera probe timeout in milliseconds.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API IFUpdateDeviceList(IF_HANDLE handle, bool8_t *changed, uint64_t timeout)
 {
     return call([&] { check_interface(handle); refresh_devices(changed, timeout); });
 }
 
+/// @brief Count the currently discovered cameras.
+/// @param[in] handle Interface handle.
+/// @param[out] count Number of entries.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API IFGetNumDevices(IF_HANDLE handle, uint32_t *count)
 {
     return call([&] {
@@ -489,6 +571,12 @@ GC_API IFGetNumDevices(IF_HANDLE handle, uint32_t *count)
     });
 }
 
+/// @brief Read a camera ID by index in the discovery list.
+/// @param[in] handle Interface handle.
+/// @param[in] index Zero-based position in the list.
+/// @param[out] id ID string storage, or nullptr for its size.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API IFGetDeviceID(IF_HANDLE handle, uint32_t index, char *id, size_t *size)
 {
     return call([&] {
@@ -498,6 +586,14 @@ GC_API IFGetDeviceID(IF_HANDLE handle, uint32_t index, char *id, size_t *size)
     });
 }
 
+/// @brief Read metadata for a discovered camera ID.
+/// @param[in] handle Interface handle.
+/// @param[in] id Interface or device ID.
+/// @param[in] command Metadata selector.
+/// @param[out] type GenTL data type of the returned value, if requested.
+/// @param[out] output Result storage, or nullptr to query the required size.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API IFGetDeviceInfo(IF_HANDLE handle, const char *id, DEVICE_INFO_CMD command,
                      INFO_DATATYPE *type, void *output, size_t *size)
 {
@@ -507,6 +603,12 @@ GC_API IFGetDeviceInfo(IF_HANDLE handle, const char *id, DEVICE_INFO_CMD command
     });
 }
 
+/// @brief Connect a discovered camera and construct its remote port.
+/// @param[in] handle Interface handle.
+/// @param[in] id Interface or device ID.
+/// @param[in] mode Requested read-only, control or exclusive access.
+/// @param[out] device Handle for the opened camera.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API IFOpenDevice(IF_HANDLE handle, const char *id, DEVICE_ACCESS_FLAGS mode, DEV_HANDLE *device)
 {
     return call([&] {
@@ -529,12 +631,23 @@ GC_API IFOpenDevice(IF_HANDLE handle, const char *id, DEVICE_ACCESS_FLAGS mode, 
     });
 }
 
+/// @brief Read identity and metadata for an open camera.
+/// @param[in] handle Camera handle.
+/// @param[in] command Metadata selector.
+/// @param[out] type GenTL data type of the returned value, if requested.
+/// @param[out] output Result storage, or nullptr to query the required size.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API DevGetInfo(DEV_HANDLE handle, DEVICE_INFO_CMD command, INFO_DATATYPE *type,
                  void *output, size_t *size)
 {
     return call([&] { device_info(device_for(handle).identity, command, {type, output, size}); });
 }
 
+/// @brief Get the interface handle for an open camera.
+/// @param[in] handle Camera handle.
+/// @param[out] interface Camera Link interface handle.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API DevGetParentIF(DEV_HANDLE handle, IF_HANDLE *interface)
 {
     return call([&] {
@@ -544,6 +657,10 @@ GC_API DevGetParentIF(DEV_HANDLE handle, IF_HANDLE *interface)
     });
 }
 
+/// @brief Get the remote GenApi port owned by an open camera.
+/// @param[in] handle Camera handle.
+/// @param[out] port Remote port handle valid until the device closes.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API DevGetPort(DEV_HANDLE handle, PORT_HANDLE *port)
 {
     return call([&] {
@@ -553,11 +670,18 @@ GC_API DevGetPort(DEV_HANDLE handle, PORT_HANDLE *port)
     });
 }
 
+/// @brief Close a camera's serial session and remove its temporary XML files.
+/// @param[in] handle Camera handle.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API DevClose(DEV_HANDLE handle)
 {
     return call([&] { producer.open.erase(device_for(handle).identity.channel); });
 }
 
+/// @brief Report zero data streams for the open camera.
+/// @param[in] handle Camera handle.
+/// @param[out] count Number of entries.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API DevGetNumDataStreams(DEV_HANDLE handle, uint32_t *count)
 {
     return call([&] {
@@ -567,6 +691,9 @@ GC_API DevGetNumDataStreams(DEV_HANDLE handle, uint32_t *count)
     });
 }
 
+/// @brief Report the unavailable data stream ID operation.
+/// @param[in] handle Camera handle.
+/// @return GC_ERR_NOT_IMPLEMENTED for an open camera, or a GenTL handle error.
 GC_API DevGetDataStreamID(DEV_HANDLE handle, uint32_t, char *, size_t *)
 {
     return call([&] {
@@ -575,6 +702,10 @@ GC_API DevGetDataStreamID(DEV_HANDLE handle, uint32_t, char *, size_t *)
     });
 }
 
+/// @brief Report the unavailable data stream open operation.
+/// @param[in] handle Camera handle.
+/// @param[out] stream Stream handle output, cleared for this control-only producer.
+/// @return GC_ERR_NOT_IMPLEMENTED for an open camera, or a GenTL handle error.
 GC_API DevOpenDataStream(DEV_HANDLE handle, const char *, DS_HANDLE *stream)
 {
     return call([&] {
@@ -584,6 +715,13 @@ GC_API DevOpenDataStream(DEV_HANDLE handle, const char *, DS_HANDLE *stream)
     });
 }
 
+/// @brief Query remote port identity, byte order and access modes.
+/// @param[in] handle Remote port handle.
+/// @param[in] command Metadata selector.
+/// @param[out] type GenTL data type of the returned value, if requested.
+/// @param[out] output Result storage, or nullptr to query the required size.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API GCGetPortInfo(PORT_HANDLE handle, PORT_INFO_CMD command, INFO_DATATYPE *type,
                      void *output, size_t *size)
 {
@@ -609,11 +747,20 @@ GC_API GCGetPortInfo(PORT_HANDLE handle, PORT_INFO_CMD command, INFO_DATATYPE *t
     });
 }
 
+/// @brief Read the first local URL for the camera's GenApi XML.
+/// @param[in] handle Remote port handle.
+/// @param[out] url URL string storage, or nullptr for its size.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API GCGetPortURL(PORT_HANDLE handle, char *url, size_t *size)
 {
     return call([&] { string(device_for(handle, true).port.urls().front().url, url, size); });
 }
 
+/// @brief Count the XML URLs published by a remote port.
+/// @param[in] handle Remote port handle.
+/// @param[out] count Number of entries.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API GCGetNumPortURLs(PORT_HANDLE handle, uint32_t *count)
 {
     return call([&] {
@@ -623,6 +770,14 @@ GC_API GCGetNumPortURLs(PORT_HANDLE handle, uint32_t *count)
     });
 }
 
+/// @brief Query a camera XML URL or its file metadata.
+/// @param[in] handle Remote port handle.
+/// @param[in] index Zero-based position in the list.
+/// @param[in] command Metadata selector.
+/// @param[out] type GenTL data type of the returned value, if requested.
+/// @param[out] output Result storage, or nullptr to query the required size.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API GCGetPortURLInfo(PORT_HANDLE handle, uint32_t index, URL_INFO_CMD command,
                        INFO_DATATYPE *type, void *output, size_t *size)
 {
@@ -652,16 +807,33 @@ GC_API GCGetPortURLInfo(PORT_HANDLE handle, uint32_t index, URL_INFO_CMD command
     });
 }
 
+/// @brief Read a contiguous byte range from the remote camera.
+/// @param[in] handle Remote port handle.
+/// @param[in] address Starting byte address of the register range.
+/// @param[out] buffer Storage for the requested register bytes.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API GCReadPort(PORT_HANDLE handle, uint64_t address, void *buffer, size_t *size)
 {
     return call([&] { read_port(device_for(handle, true), address, buffer, size); });
 }
 
+/// @brief Write a contiguous byte range to the remote camera.
+/// @param[in] handle Remote port handle.
+/// @param[in] address Starting byte address of the register range.
+/// @param[in] buffer Register bytes to write.
+/// @param[in,out] size Available bytes on input, required or transferred bytes on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API GCWritePort(PORT_HANDLE handle, uint64_t address, const void *buffer, size_t *size)
 {
     return call([&] { write_port(device_for(handle, true), address, buffer, size); });
 }
 
+/// @brief Read register ranges in the order provided by the caller.
+/// @param[in] handle Remote port handle.
+/// @param[in,out] entries Register addresses, data buffers and transfer sizes.
+/// @param[in,out] count Entry count on input, number of completed entries on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API GCReadPortStacked(PORT_HANDLE handle, PORT_REGISTER_STACK_ENTRY *entries, size_t *count)
 {
     return call([&] {
@@ -675,6 +847,11 @@ GC_API GCReadPortStacked(PORT_HANDLE handle, PORT_REGISTER_STACK_ENTRY *entries,
     });
 }
 
+/// @brief Write register ranges in the order provided by the caller.
+/// @param[in] handle Remote port handle.
+/// @param[in,out] entries Register addresses, data buffers and transfer sizes.
+/// @param[in,out] count Entry count on input, number of completed entries on output.
+/// @return GC_ERR_SUCCESS on success or a GenTL error code.
 GC_API GCWritePortStacked(PORT_HANDLE handle, PORT_REGISTER_STACK_ENTRY *entries, size_t *count)
 {
     return call([&] {
